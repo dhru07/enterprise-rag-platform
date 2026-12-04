@@ -1,0 +1,161 @@
+x-app-common: &app-common
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: ekp-app:latest
+  env_file:
+    - path: .env
+      required: false
+  environment: &app-env
+    APP_ENV: ${APP_ENV:-development}
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    POSTGRES_DB: ${POSTGRES_DB:-enterprise_knowledge}
+    POSTGRES_USER: ${POSTGRES_USER:-ekp_user}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_password}
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: 5432
+    REDIS_URL: redis://redis:6379/0
+    QDRANT_URL: http://qdrant:6333
+    QDRANT_COLLECTION_NAME: ${QDRANT_COLLECTION_NAME:-document_chunks}
+    STORAGE_ROOT_PATH: /app/storage
+    RERANKER_CACHE_DIR: /tmp/flashrank
+    INGESTION_ASYNC_ENABLED: ${INGESTION_ASYNC_ENABLED:-true}
+    CELERY_TASK_ALWAYS_EAGER: ${CELERY_TASK_ALWAYS_EAGER:-false}
+
+services:
+  postgres:
+    image: postgres:16.16-alpine3.24
+    container_name: ekp-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-enterprise_knowledge}
+      POSTGRES_USER: ${POSTGRES_USER:-ekp_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_password}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ekp_user} -d ${POSTGRES_DB:-enterprise_knowledge}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  qdrant:
+    image: qdrant/qdrant:v1.20.2
+    container_name: ekp-qdrant
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  redis:
+    image: redis:8.10.3-alpine
+    container_name: ekp-redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  migrate:
+    <<: *app-common
+    container_name: ekp-migrate
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *app-common
+    container_name: ekp-api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - app_storage:/app/storage
+      - flashrank_cache:/tmp/flashrank
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  worker:
+    <<: *app-common
+    container_name: ekp-worker
+    restart: unless-stopped
+    command:
+      [
+        "celery",
+        "-A",
+        "app.workers.celery_app",
+        "worker",
+        "--loglevel=info",
+        "--concurrency=2",
+      ]
+    volumes:
+      - app_storage:/app/storage
+      - flashrank_cache:/tmp/flashrank
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+
+  beat:
+    <<: *app-common
+    container_name: ekp-beat
+    restart: unless-stopped
+    command:
+      [
+        "celery",
+        "-A",
+        "app.workers.celery_app",
+        "beat",
+        "--loglevel=info",
+        "--schedule=/tmp/celerybeat-schedule",
+      ]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  qdrant_data:
+  redis_data:
+  app_storage:
+  flashrank_cache:

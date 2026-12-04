@@ -1,0 +1,30 @@
+# Version control and workspace metadata
+.git
+.gitignore
+.DS_Store
+.idea
+.vscode
+
+# Local virtual environments and caches
+.venv
+.pytest_cache
+.ruff_cache
+__pycache__
+*.py[cod]
+*.egg-info
+htmlcov
+.coverage
+
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
+
+# Local runtime storage, logs, and non-runtime directories
+storage
+data
+qdrant_storage
+*.log
+tests
+evaluation
+interview_prep

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Enterprise Knowledge Intelligence Platform — Documentation</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">Enterprise Knowledge Platform</div>
+      <div class="brand-sub">Multi-Tenant Grounded RAG</div>
+      <nav class="nav-links">
+        <a href="#overview">Overview</a>
+        <a href="#demo">Live Demo Video</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#security">Security &amp; ACLs</a>
+        <a href="#pipeline">Ingestion &amp; Indexing</a>
+        <a href="#retrieval">Hybrid Retrieval &amp; Q&amp;A</a>
+        <a href="#workers">Cache &amp; Celery Workers</a>
+        <a href="#benchmarks">Evaluation Benchmarks</a>
+        <a href="#api">API &amp; Web Console</a>
+        <a href="#ops">Docker, CI &amp; Runbooks</a>
+        <a href="FULL_DOCUMENTATION.md">Full Markdown Reference</a>
+      </nav>
+    </aside>
+
+    <main class="content">
+      <div class="hero" id="overview">
+        <h1>Enterprise Knowledge Intelligence Platform</h1>
+        <p>
+          Permission-aware multi-tenant enterprise RAG platform built with FastAPI, PostgreSQL, Qdrant, Redis, Celery, Gemini, Groq fallback, and FlashRank ONNX reranking.
+        </p>
+        <div class="pill-row">
+          <span class="pill ok">Recall@5: 1.0000</span>
+          <span class="pill ok">NDCG@5: 0.9912</span>
+          <span class="pill ok">0 ACL / Tenant Leaks</span>
+          <span class="pill">160 Automated Tests</span>
+          <span class="pill">Python 3.12 • FastAPI • Celery</span>
+        </div>
+      </div>
+
+      <section id="demo">
+        <h2>End-to-End Platform Demo</h2>
+        <p>Live walkthrough covering Argon2id/JWT auth, multi-tenant organization creation, file ingestion &amp; publication lifecycle, FlashRank-reranked Q&amp;A with grounded <code>[1]</code> citations, and hybrid dense + BM25 search:</p>
+        <video controls muted playsinline loop preload="metadata" style="width:100%; border-radius:10px; border:1px solid var(--border); background:#0f172a;">
+          <source src="assets/demo.mp4" type="video/mp4" />
+          <img src="assets/demo.gif" alt="Enterprise Knowledge Intelligence Platform Demo" style="width:100%; border-radius:10px;" />
+        </video>
+      </section>
+
+      <section id="architecture">
+        <h2>Architecture &amp; Stack</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>FastAPI + Web Console</h3>
+            <p>Typed API routers, Argon2id + JWT auth, built-in console at <code>/ui</code>, ASGI correlation middleware, security headers, and Prometheus <code>/metrics</code>.</p>
+          </div>
+          <div class="card">
+            <h3>PostgreSQL 16 (System of Record)</h3>
+            <p>10 normalized tables covering tenants, RBAC memberships, document versions, partial unique publication constraints, extractions, chunks, ACLs, jobs, and audit logs.</p>
+          </div>
+          <div class="card">
+            <h3>Qdrant + FlashRank + Gemini/Groq</h3>
+            <p>1536-dim Gemini MRL vectors fused with PostgreSQL Okapi BM25 via RRF (k=60), FlashRank cross-encoder reranking, and Groq Llama 3.3 70B fallback.</p>
+          </div>
+          <div class="card">
+            <h3>Redis 8 + Celery 5.7</h3>
+            <p>Atomic Lua rate limiting, O(1) epoch-invalidated query cache, async ingestion workers (<code>acks_late</code>), and Beat recovery tasks.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="security">
+        <h2>Multi-Tenancy, RBAC &amp; Document ACLs</h2>
+        <ul>
+          <li><strong>Tenant Verification:</strong> Active membership across <code>User</code>, <code>Organization</code>, and <code>OrganizationMembership</code> is verified on every tenant call via <code>X-Organization-ID</code>.</li>
+          <li><strong>RBAC Hierarchy:</strong> <code>owner</code> / <code>admin</code> manage tenants and see all active tenant documents; <code>knowledge_manager</code> uploads, publishes, schedules, withdraws, and manages ACLs; <code>employee</code> reads organization-wide and granted restricted docs.</li>
+          <li><strong>Pre-Filtered Retrieval:</strong> Authorized <code>allowed_document_ids</code> are intersected with user filters and enforced inside Qdrant and PostgreSQL before scoring.</li>
+          <li><strong>Cross-Tenant Protections:</strong> Restricted ACL grants verify target users belong to the same active organization; denials emit <code>audit_logs</code> entries.</li>
+        </ul>
+      </section>
+
+      <section id="pipeline">
+        <h2>Ingestion, Versioning &amp; Indexing</h2>
+        <p>
+          Uploads stream up to <code>25 MB</code> in <code>1 MB</code> chunks checking <code>%PDF-</code> signatures, DOCX ZIP structure, and strict UTF-8 text. Files are stored atomically via <code>os.fsync</code> + <code>os.link</code> with orphaned file cleanup if DB persistence fails.
+        </p>
+        <p>
+          Three chunking strategies (<code>section_aware</code> default, <code>fixed</code>, and <code>semantic</code>) preserve headings and intact <code>[TABLE]...[/TABLE]</code> blocks before L2-normalized Gemini 1536-dim embedding and dual PostgreSQL/Qdrant storage. Publication workflows enforce half-open <code>[effective_from, effective_to)</code> windows and sync Qdrant payloads in-place.
+        </p>
+      </section>
+
+      <section id="retrieval">
+        <h2>Hybrid Retrieval, Context Guardrails &amp; Grounded Q&amp;A</h2>
+        <ul>
+          <li><strong>Hybrid RRF:</strong> Merges top-20 Qdrant dense vectors and Postgres Okapi BM25 scores cleanly (<code>rrf_k = 60</code>).</li>
+          <li><strong>FlashRank ONNX Reranking:</strong> Re-scores candidates locally via <code>ms-marco-MiniLM-L-12-v2</code>.</li>
+          <li><strong>Context Builder:</strong> Refuses below <code>min_top_score = 0.15</code>, deduplicates exact hashes and <code>&gt;= 0.75</code> Jaccard overlaps, caps at <code>3</code> chunks/document and <code>3000</code> tokens.</li>
+          <li><strong>Citation Integrity:</strong> Validates every <code>[n]</code> citation marker against retrieved evidence (with one corrective retry before failing closed).</li>
+        </ul>
+      </section>
+
+      <section id="workers">
+        <h2>Redis Query Cache &amp; Celery Background Recovery</h2>
+        <p>
+          Cached answers use tenant-, epoch-, and ACL-isolated keys (<code>rag:qa:org:{id}:epoch:{n}:acl:{hash}:{query}</code>). Mutations bump <code>INCR rag:epoch:org:{id}</code> in O(1) time. Celery workers skip retries on permanent file errors, apply exponential backoff on transient failures, emit dead-letter audit logs, activate due scheduled versions every <code>60s</code>, and recover stale <code>processing</code> jobs every <code>300s</code>.
+        </p>
+      </section>
+
+      <section id="benchmarks">
+        <h2>Measured Evaluation Benchmarks</h2>
+        <p>Evaluated across 36 documents, 39 versions, and 72 benchmark questions (<code>evaluation/reports/baseline_report.md</code>):</p>
+        <table>
+          <thead>
+            <tr>
+              <th>Retriever (K=5)</th>
+              <th class="num">Recall@5</th>
+              <th class="num">Precision@5</th>
+              <th class="num">MRR</th>
+              <th class="num">NDCG@5</th>
+              <th class="num">Leaks</th>
+              <th class="num">Avg ms</th>
+              <th class="num">p95 ms</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>dense</code></td>
+              <td class="num">0.9464</td>
+              <td class="num">0.2464</td>
+              <td class="num">0.8259</td>
+              <td class="num">0.8533</td>
+              <td class="num">0</td>
+              <td class="num">2.03</td>
+              <td class="num">2.63</td>
+            </tr>
+            <tr>
+              <td><code>sparse_bm25</code></td>
+              <td class="num">0.9286</td>
+              <td class="num">0.2393</td>
+              <td class="num">0.9196</td>
+              <td class="num">0.9118</td>
+              <td class="num">0</td>
+              <td class="num">2.02</td>
+              <td class="num">2.58</td>
+            </tr>
+            <tr>
+              <td><code>hybrid_rrf</code></td>
+              <td class="num">0.9821</td>
+              <td class="num">0.2536</td>
+              <td class="num">0.9366</td>
+              <td class="num">0.9442</td>
+              <td class="num">0</td>
+              <td class="num">5.15</td>
+              <td class="num">6.68</td>
+            </tr>
+            <tr>
+              <td><strong><code>hybrid_flashrank</code></strong></td>
+              <td class="num"><strong>1.0000</strong></td>
+              <td class="num"><strong>0.2571</strong></td>
+              <td class="num"><strong>0.9911</strong></td>
+              <td class="num"><strong>0.9912</strong></td>
+              <td class="num"><strong>0</strong></td>
+              <td class="num">70.40</td>
+              <td class="num">83.64</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="api">
+        <h2>Quickstart &amp; Interfaces</h2>
+        <pre>cp .env.example .env
+docker compose up -d --build
+# Console UI:  http://localhost:8000/ui
+# API Docs:    http://localhost:8000/docs
+# Readiness:   http://localhost:8000/health/ready
+# Prometheus:  http://localhost:8000/metrics</pre>
+      </section>
+
+      <section id="ops">
+        <h2>CI/CD &amp; Production Hardening</h2>
+        <ul>
+          <li><code>APP_ENV=production</code> enforces non-default <code>JWT_SECRET_KEY</code> (&gt;= 32 chars) and disables <code>/docs</code> by default.</li>
+          <li>GitHub Actions runs Ruff linting, unit tests, full Postgres/Qdrant/Redis integration suites + <code>alembic check</code>, Docker image validation, and automated GitHub Pages deployment.</li>
+          <li>Full module reference: <a href="FULL_DOCUMENTATION.md"><code>docs/FULL_DOCUMENTATION.md</code></a>.</li>
+        </ul>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

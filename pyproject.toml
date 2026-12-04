@@ -1,0 +1,45 @@
+[project]
+name = "enterprise-rag-platform"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.20.1",
+    "celery>=5.7.0",
+    "fastapi>=0.165.0",
+    "flashrank>=0.2.10",
+    "google-genai>=3.7.0",
+    "groq>=1.7.0",
+    "prometheus-client>=0.26.0",
+    "psycopg[binary]>=3.3.9",
+    "pwdlib[argon2]>=0.4.2",
+    "pydantic-settings>=2.16.3",
+    "pyjwt>=2.15.1",
+    "pymupdf>=2.2",
+    "python-docx>=1.2.0",
+    "python-multipart>=0.0.34",
+    "qdrant-client>=1.20.0",
+    "redis>=8.2.0",
+    "sqlalchemy>=2,<3",
+    "tiktoken>=0.14.0",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+asyncio_mode = "strict"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff.lint.per-file-ignores]
+"app/database/migrations/versions/deef1bb1a8a1_create_core_tenant_and_document_tables.py" = [
+    "I001",
+    "UP007",
+    "UP035",
+]

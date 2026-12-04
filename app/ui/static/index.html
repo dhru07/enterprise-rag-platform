@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Knowledge Console — Enterprise RAG Platform</title>
+  <link rel="stylesheet" href="/ui/static/styles.css?v=3" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <svg class="brand-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+          <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4H19v16H6.5A2.5 2.5 0 0 1 4 17.5v-11Z" />
+          <path d="M8 8h7M8 12h7M8 16h4" />
+        </svg>
+        <div class="brand-copy">
+          <h1>Knowledge Console</h1>
+          <span class="subtitle">Enterprise RAG Workspace</span>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="health-pill" id="health-pill" title="Infrastructure readiness">
+          <span class="dot"></span>
+          <span id="health-label">Checking</span>
+        </div>
+
+        <div id="tenant-bar" class="tenant-bar hidden">
+          <label for="org-select" class="sr-only">Active Organization</label>
+          <select id="org-select"></select>
+          <span class="role-badge" id="org-role-badge"></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-new-org">New org</button>
+        </div>
+
+        <div id="user-bar" class="user-bar hidden">
+          <span id="user-email" class="user-email"></span>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-logout">Sign out</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- Auth Gate -->
+      <section id="auth-section" class="auth-card card">
+        <div class="auth-header">
+          <h2>Sign in to your workspace</h2>
+          <p class="muted">Tenant-isolated search and citation-grounded Q&amp;A</p>
+        </div>
+        <div class="auth-tabs">
+          <button type="button" class="tab-btn active" data-auth-mode="login">Sign In</button>
+          <button type="button" class="tab-btn" data-auth-mode="register">Create Account</button>
+        </div>
+        <form id="auth-form" class="stack">
+          <div class="field">
+            <label for="auth-email">Work email</label>
+            <input id="auth-email" type="email" required placeholder="name@company.com" autocomplete="email" />
+          </div>
+          <div class="field">
+            <label for="auth-password">Password</label>
+            <input id="auth-password" type="password" required minlength="8" placeholder="Minimum 8 characters" autocomplete="current-password" />
+          </div>
+          <div id="auth-error" class="alert alert-error hidden"></div>
+          <div id="auth-success" class="alert alert-success hidden"></div>
+          <button type="submit" class="btn btn-primary btn-block" id="auth-submit-btn">Sign In</button>
+        </form>
+      </section>
+
+      <!-- Authenticated Workspace -->
+      <section id="workspace-section" class="hidden">
+        <nav class="workspace-nav" id="workspace-nav">
+          <button type="button" class="nav-tab active" data-tab="qa">Ask &amp; Search</button>
+          <button type="button" class="nav-tab" data-tab="library">Knowledge Library</button>
+          <button type="button" class="nav-tab hidden" id="nav-tab-admin" data-tab="admin">Admin &amp; Audit</button>
+        </nav>
+
+        <div id="global-toast" class="alert hidden"></div>
+
+        <!-- Onboarding / Create Organization -->
+        <div id="new-org-panel" class="card panel spaced-panel hidden">
+          <div class="panel-header">
+            <h2>Create organization</h2>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-close-new-org">Cancel</button>
+          </div>
+          <form id="new-org-form" class="inline-form inline-form-labeled">
+            <div class="field field-grow">
+              <label for="org-name-input">Organization name</label>
+              <input id="org-name-input" type="text" required placeholder="Acme Security" />
+            </div>
+            <div class="field field-grow">
+              <label for="org-slug-input">Slug</label>
+              <input
+                id="org-slug-input"
+                type="text"
+                required
+                pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+                title="Lowercase letters, numbers, and hyphens (e.g. acme-security)"
+                placeholder="acme-security"
+              />
+            </div>
+            <button type="submit" class="btn btn-primary">Create workspace</button>
+          </form>
+        </div>
+
+        <div id="no-org-banner" class="card panel empty-workspace-banner spaced-panel hidden">
+          <h2>Select or create an organization</h2>
+          <p class="muted">Documents, access permissions, and Q&amp;A history are scoped strictly to your active organization.</p>
+          <button type="button" class="btn btn-primary" id="btn-first-org">Create your first organization</button>
+        </div>
+
+        <div id="org-workspace-tabs">
+          <!-- Tab: Ask & Search -->
+          <div id="tab-qa" class="tab-pane">
+            <div class="qa-layout">
+              <div class="card panel qa-main">
+                <div class="panel-header">
+                  <div class="panel-title-group">
+                    <h2>Workspace</h2>
+                    <span class="hint-text">Enter to send · Shift+Enter for newline</span>
+                  </div>
+                  <div class="mode-switch">
+                    <button type="button" class="mode-btn active" data-qa-mode="ask">Grounded Q&amp;A</button>
+                    <button type="button" class="mode-btn" data-qa-mode="search">Hybrid Search</button>
+                  </div>
+                </div>
+
+                <div id="qa-thread" class="qa-thread">
+                  <div class="empty-state" id="qa-empty-state">
+                    Ask a question across your authorized documents. Answers cite verified passages or explicitly refuse when evidence is missing.
+                  </div>
+                </div>
+
+                <form id="qa-form" class="qa-composer">
+                  <textarea id="qa-input" rows="2" required placeholder="Ask a policy, compliance, or engineering question..."></textarea>
+                  <div class="qa-actions">
+                    <div class="qa-filters">
+                      <label>
+                        Top K
+                        <input id="qa-topk" type="number" min="1" max="20" value="5" />
+                      </label>
+                      <label>
+                        Type
+                        <select id="qa-filetype">
+                          <option value="">All</option>
+                          <option value="pdf">PDF</option>
+                          <option value="docx">DOCX</option>
+                          <option value="txt">TXT</option>
+                        </select>
+                      </label>
+                      <label class="checkbox-label">
+                        <input id="qa-historical" type="checkbox" />
+                        Historical
+                      </label>
+                      <label class="checkbox-label" id="qa-history-toggle-wrap">
+                        <input id="qa-use-history" type="checkbox" checked />
+                        Memory
+                      </label>
+                    </div>
+                    <div class="qa-buttons">
+                      <button type="button" class="btn btn-ghost btn-sm" id="btn-clear-thread">Clear</button>
+                      <button type="submit" class="btn btn-primary" id="qa-submit-btn">Ask</button>
+                    </div>
+                  </div>
+                </form>
+              </div>
+
+              <aside class="card panel citations-sidebar">
+                <div class="panel-header">
+                  <h3>Sources &amp; Citations</h3>
+                  <span class="count-pill" id="citations-count">0 sources</span>
+                </div>
+                <div id="citations-list" class="citations-list">
+                  <p class="muted empty-citations">Citations and relevance scores for the active response appear here.</p>
+                </div>
+              </aside>
+            </div>
+          </div>
+
+          <!-- Tab: Knowledge Library -->
+          <div id="tab-library" class="tab-pane hidden">
+            <div class="library-grid">
+              <div class="card panel">
+                <div class="panel-header">
+                  <h2>Documents</h2>
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-docs">Refresh</button>
+                </div>
+
+                <form id="create-doc-form" class="inline-form">
+                  <input id="doc-title-input" type="text" required placeholder="New document title..." />
+                  <select id="doc-visibility-select">
+                    <option value="organization">Organization</option>
+                    <option value="restricted">Restricted (ACL)</option>
+                  </select>
+                  <button type="submit" class="btn btn-primary">Create</button>
+                </form>
+
+                <div id="docs-list" class="item-list"></div>
+              </div>
+
+              <div class="card panel">
+                <div class="panel-header">
+                  <h2 id="selected-doc-title">Document Details</h2>
+                  <div id="doc-status-controls" class="status-controls hidden">
+                    <select id="doc-status-select">
+                      <option value="active">Active</option>
+                      <option value="archived">Archived</option>
+                      <option value="deleted">Deleted</option>
+                    </select>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-update-doc-status">Apply</button>
+                  </div>
+                </div>
+
+                <div id="doc-detail-empty" class="empty-state">
+                  Select a document from the library to upload versions, publish drafts, or configure ACL permissions.
+                </div>
+
+                <div id="doc-detail-body" class="hidden stack">
+                  <div class="subpanel">
+                    <h3>Upload Version (.pdf, .docx, .txt)</h3>
+                    <form id="upload-version-form" class="inline-form">
+                      <input id="upload-file-input" type="file" accept=".pdf,.docx,.txt" required />
+                      <label class="checkbox-label">
+                        <input id="upload-async-checkbox" type="checkbox" checked />
+                        Async queue
+                      </label>
+                      <button type="submit" class="btn btn-primary btn-sm" id="upload-submit-btn">Upload</button>
+                    </form>
+                    <div id="upload-job-status" class="job-status hidden"></div>
+                  </div>
+
+                  <div class="subpanel">
+                    <h3>Versions</h3>
+                    <div id="versions-list" class="item-list"></div>
+                  </div>
+
+                  <div class="subpanel" id="acl-subpanel">
+                    <h3>Restricted Role Grants</h3>
+                    <form id="grant-acl-form" class="inline-form">
+                      <select id="acl-role-select">
+                        <option value="employee">employee</option>
+                        <option value="knowledge_manager">knowledge_manager</option>
+                        <option value="admin">admin</option>
+                        <option value="owner">owner</option>
+                      </select>
+                      <select id="acl-perm-select">
+                        <option value="read">read</option>
+                        <option value="write">write</option>
+                      </select>
+                      <button type="submit" class="btn btn-secondary btn-sm">Grant</button>
+                      <button type="button" class="btn btn-ghost btn-sm" id="btn-revoke-role">Revoke</button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab: Admin & Audit -->
+        <div id="tab-admin" class="tab-pane hidden">
+          <div class="stats-grid" id="admin-stats-grid"></div>
+          <div class="admin-grid">
+            <div class="card panel">
+              <div class="panel-header">
+                <h3>Ingestion Jobs</h3>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-admin">Refresh</button>
+              </div>
+              <div id="admin-jobs-list" class="item-list"></div>
+            </div>
+            <div class="card panel">
+              <div class="panel-header">
+                <h3>Audit Log</h3>
+              </div>
+              <div id="admin-audit-list" class="item-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/ui/static/app.js?v=3"></script>
+</body>
+</html>
