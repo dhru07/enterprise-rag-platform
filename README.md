@@ -1,11 +1,15 @@
 # Enterprise Knowledge Intelligence Platform
 
+[![CI](https://github.com/dhru07/enterprise-rag-platform/actions/workflows/ci.yml/badge.svg)](https://github.com/dhru07/enterprise-rag-platform/actions/workflows/ci.yml)
+[![Deploy Documentation to GitHub Pages](https://github.com/dhru07/enterprise-rag-platform/actions/workflows/pages.yml/badge.svg)](https://github.com/dhru07/enterprise-rag-platform/actions/workflows/pages.yml)
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)
+
 A multi-tenant enterprise RAG platform providing **permission-aware document ingestion, versioned publication lifecycle management, hybrid search, and grounded citation-backed Q&A**.
 
 Built as a clean modular monolith with **FastAPI**, **PostgreSQL**, **Qdrant**, **Redis**, **Celery**, **Google Gemini**, **Groq** fallback, **FlashRank ONNX reranking**, Prometheus observability, and an integrated **Web Console** (`/ui`).
 
+- **Live Documentation Portal (GitHub Pages):** https://dhru07.github.io/enterprise-rag-platform/ ([`docs/index.html`](docs/index.html))
 - **Full Technical Documentation:** [`docs/FULL_DOCUMENTATION.md`](docs/FULL_DOCUMENTATION.md)
-- **Documentation Portal (GitHub Pages):** [`docs/index.html`](docs/index.html) (auto-deployed via `.github/workflows/pages.yml`)
 - **Demo Video:** [`docs/assets/demo.mp4`](docs/assets/demo.mp4)
 
 ## Demo Walkthrough
